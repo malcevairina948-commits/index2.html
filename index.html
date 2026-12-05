@@ -27,6 +27,9 @@
     .record {
       color: #ffd15c;
     }
+    .warning {
+      color: #ff5c5c;
+    }
     canvas {
       width: 1000px;
       max-width: 92vw;
@@ -55,7 +58,7 @@
   <div class="hud">
     <div>Очки: <span id="score">0</span></div>
     <div class="record">Рекорд: <span id="best">0</span></div>
-    <div>Время: <span id="time">20</span> с</div>
+    <div id="timeBox">Время: <span id="time">20</span> с</div>
   </div>
   <canvas id="game" width="1000" height="620"></canvas>
   <button id="restart">Начать заново</button>
@@ -66,13 +69,14 @@
     const scoreEl = document.getElementById('score');
     const bestEl = document.getElementById('best');
     const timeEl = document.getElementById('time');
+    const timeBox = document.getElementById('timeBox');
     const restartBtn = document.getElementById('restart');
 
-    // Укажите здесь точное имя вашего файла с картинкой
     const hitImage = new Image();
     hitImage.src = 'monster.png';
 
     let score = 0;
+    let lastMonsterMilestone = 0;
     let bestScore = Number(localStorage.getItem('catchSquaresBest')) || 0;
     bestEl.textContent = bestScore;
 
@@ -81,7 +85,8 @@
     let showHitEffect = false;
     let hitTimer = null;
     let particles = [];
-    let target = { x: 470, y: 280, size: 64, color: '#ff5c5c' };
+    let floatingTexts = [];
+    let target = { x: 470, y: 280, size: 64, color: '#ff5c5c', isBonus: false };
 
     let audioCtx = null;
     function getAudioCtx() {
@@ -94,78 +99,109 @@
       return audioCtx;
     }
 
-    // Приятный звук при попадании по кубику
     function playClickSound() {
       const ctxAudio = getAudioCtx();
       const now = ctxAudio.currentTime;
-
       const osc = ctxAudio.createOscillator();
       const gain = ctxAudio.createGain();
-
       osc.type = 'sine';
       osc.frequency.setValueAtTime(587.33, now);
       osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-
       gain.gain.setValueAtTime(0.18, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-
       osc.connect(gain);
       gain.connect(ctxAudio.destination);
-
       osc.start(now);
       osc.stop(now + 0.14);
     }
 
-    // Мягкий глухой звук промаха мимо кубика
+    function playBonusSound() {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
+      const notes = [659.25, 987.77];
+      notes.forEach((freq, idx) => {
+        const osc = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        const start = now + idx * 0.07;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.24, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+        osc.connect(gain);
+        gain.connect(ctxAudio.destination);
+        osc.start(start);
+        osc.stop(start + 0.18);
+      });
+    }
+
+    function playCountdownSound(sec) {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      const freq = 270 + sec * 70;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.85, now + 0.12);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+
+    function playTimeUpSound() {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(300, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.45);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    }
+
     function playMissSound() {
       const ctxAudio = getAudioCtx();
       const now = ctxAudio.currentTime;
-
       const osc = ctxAudio.createOscillator();
       const gain = ctxAudio.createGain();
-
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(190, now);
       osc.frequency.exponentialRampToValueAtTime(95, now + 0.09);
-
       gain.gain.setValueAtTime(0.12, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
       osc.connect(gain);
       gain.connect(ctxAudio.destination);
-
       osc.start(now);
       osc.stop(now + 0.09);
     }
 
-    // Звук на каждое 5-е попадание
     function playMonsterSound() {
       const ctxAudio = getAudioCtx();
       const now = ctxAudio.currentTime;
-
       const osc = ctxAudio.createOscillator();
       const gain = ctxAudio.createGain();
-
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(160, now);
       osc.frequency.exponentialRampToValueAtTime(45, now + 0.5);
-
       gain.gain.setValueAtTime(0.35, now);
       gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
-
       osc.connect(gain);
       gain.connect(ctxAudio.destination);
-
       osc.start(now);
       osc.stop(now + 0.5);
     }
 
-    // Создание разлетающихся частиц при попадании
-    function spawnParticles(x, y, size, color) {
+    function spawnParticles(x, y, size, color, count = 18) {
       const centerX = x + size / 2;
       const centerY = y + size / 2;
-      const count = 18;
-
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
         const speed = 2.5 + Math.random() * 4.5;
@@ -181,12 +217,28 @@
       }
     }
 
+    function spawnFloatingText(x, y, text, color) {
+      floatingTexts.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        alpha: 1
+      });
+    }
+
     function randomTarget() {
-      target.size = Math.floor(Math.random() * 40) + 45;
+      target.isBonus = Math.random() < 0.2;
+      if (target.isBonus) {
+        target.size = Math.floor(Math.random() * 16) + 42;
+        target.color = '#ffd700';
+      } else {
+        target.size = Math.floor(Math.random() * 40) + 45;
+        const colors = ['#ff5c5c', '#5cff9d', '#6ec1ff', '#c77dff'];
+        target.color = colors[Math.floor(Math.random() * colors.length)];
+      }
       target.x = Math.floor(Math.random() * (canvas.width - target.size));
       target.y = Math.floor(Math.random() * (canvas.height - target.size));
-      const colors = ['#ff5c5c', '#5cff9d', '#ffd15c', '#c77dff'];
-      target.color = colors[Math.floor(Math.random() * colors.length)];
     }
 
     function updateAndDraw() {
@@ -197,11 +249,28 @@
       }
 
       if (running) {
-        ctx.fillStyle = target.color;
-        ctx.fillRect(target.x, target.y, target.size, target.size);
+        ctx.save();
+        if (target.isBonus) {
+          ctx.shadowColor = '#ffd700';
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = target.color;
+          ctx.fillRect(target.x, target.y, target.size, target.size);
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(target.x, target.y, target.size, target.size);
+          ctx.fillStyle = '#14171f';
+          ctx.font = 'bold 20px Arial';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('+3', target.x + target.size / 2, target.y + target.size / 2);
+        } else {
+          ctx.fillStyle = target.color;
+          ctx.fillRect(target.x, target.y, target.size, target.size);
+        }
+        ctx.restore();
       }
 
-      // Обновление и отрисовка частиц
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx;
@@ -209,16 +278,31 @@
         p.vx *= 0.95;
         p.vy *= 0.95;
         p.alpha -= 0.03;
-
         if (p.alpha <= 0) {
           particles.splice(i, 1);
           continue;
         }
-
         ctx.save();
         ctx.globalAlpha = p.alpha;
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.5;
+        ft.alpha -= 0.025;
+        if (ft.alpha <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ft.alpha;
+        ctx.fillStyle = ft.color;
+        ctx.font = 'bold 28px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
         ctx.restore();
       }
 
@@ -228,7 +312,8 @@
         ctx.fillStyle = '#fff';
         ctx.font = '44px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText(`Время вышло! Очков: ${score}`, canvas.width / 2, canvas.height / 2);
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText('Время вышло! Очков: ' + score, canvas.width / 2, canvas.height / 2);
       }
 
       requestAnimationFrame(updateAndDraw);
@@ -248,10 +333,27 @@
         clickY >= target.y &&
         clickY <= target.y + target.size
       ) {
-        // Спавним частицы цвета сбитого кубика до смены позиции
-        spawnParticles(target.x, target.y, target.size, target.color);
+        const wasBonus = target.isBonus;
+        const pointsEarned = wasBonus ? 3 : 1;
 
-        score += 1;
+        spawnParticles(
+          target.x,
+          target.y,
+          target.size,
+          target.color,
+          wasBonus ? 28 : 18
+        );
+
+        if (wasBonus) {
+          spawnFloatingText(
+            target.x + target.size / 2,
+            target.y,
+            '+3',
+            '#ffd700'
+          );
+        }
+
+        score += pointsEarned;
         scoreEl.textContent = score;
 
         if (score > bestScore) {
@@ -262,13 +364,17 @@
 
         randomTarget();
 
-        if (score % 5 === 0) {
+        const currentMilestone = Math.floor(score / 5);
+        if (currentMilestone > lastMonsterMilestone) {
+          lastMonsterMilestone = currentMilestone;
           playMonsterSound();
           showHitEffect = true;
           clearTimeout(hitTimer);
           hitTimer = setTimeout(() => {
             showHitEffect = false;
           }, 600);
+        } else if (wasBonus) {
+          playBonusSound();
         } else {
           playClickSound();
         }
@@ -279,13 +385,16 @@
 
     function resetGame() {
       score = 0;
+      lastMonsterMilestone = 0;
       timeLeft = 20;
       running = true;
       showHitEffect = false;
       particles = [];
+      floatingTexts = [];
       clearTimeout(hitTimer);
       scoreEl.textContent = score;
       timeEl.textContent = timeLeft;
+      timeBox.classList.remove('warning');
       randomTarget();
     }
 
@@ -295,8 +404,13 @@
       if (!running) return;
       timeLeft -= 1;
       timeEl.textContent = timeLeft;
-      if (timeLeft <= 0) {
+
+      if (timeLeft <= 5 && timeLeft > 0) {
+        timeBox.classList.add('warning');
+        playCountdownSound(timeLeft);
+      } else if (timeLeft <= 0) {
         running = false;
+        playTimeUpSound();
       }
     }, 1000);
 
