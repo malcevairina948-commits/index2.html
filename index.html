@@ -6,6 +6,8 @@
   <style>
     body {
       margin: 0;
+      padding: 20px;
+      box-sizing: border-box;
       font-family: Arial, sans-serif;
       background: #14171f;
       color: #fff;
@@ -17,22 +19,26 @@
     }
     .hud {
       display: flex;
-      gap: 24px;
-      font-size: 20px;
-      margin-bottom: 12px;
+      gap: 40px;
+      font-size: 28px;
+      font-weight: bold;
+      margin-bottom: 16px;
     }
     canvas {
+      width: 1000px;
+      max-width: 92vw;
+      height: auto;
       background: #1f2430;
-      border: 2px solid #3a4256;
-      border-radius: 8px;
+      border: 3px solid #3a4256;
+      border-radius: 12px;
       cursor: crosshair;
     }
     button {
-      margin-top: 14px;
-      padding: 10px 20px;
-      font-size: 16px;
+      margin-top: 20px;
+      padding: 14px 32px;
+      font-size: 20px;
       border: none;
-      border-radius: 6px;
+      border-radius: 8px;
       background: #4f8cff;
       color: #fff;
       cursor: pointer;
@@ -47,7 +53,7 @@
     <div>Очки: <span id="score">0</span></div>
     <div>Время: <span id="time">20</span> с</div>
   </div>
-  <canvas id="game" width="480" height="320"></canvas>
+  <canvas id="game" width="1000" height="620"></canvas>
   <button id="restart">Начать заново</button>
 
   <script>
@@ -66,38 +72,65 @@
     let running = true;
     let showHitEffect = false;
     let hitTimer = null;
-    let target = { x: 200, y: 140, size: 36, color: '#ff5c5c' };
+    let target = { x: 470, y: 280, size: 64, color: '#ff5c5c' };
 
-    // Встроенный генератор звука через Web Audio API
     let audioCtx = null;
-    function playMonsterSound() {
+    function getAudioCtx() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       }
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
+      return audioCtx;
+    }
 
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+    // Приятный мягкий звук при каждом обычном клике по кубику
+    function playClickSound() {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
 
-      // Низкий пилообразный звук, падающий по частоте (эффект рыка/сигнала)
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(160, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.5);
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
 
-      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now); // нота Ре5
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08); // плавный переход в Ля5
+
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
 
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(ctxAudio.destination);
 
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+
+    // Звук на каждое 5-е попадание
+    function playMonsterSound() {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
+
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.5);
+
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.5);
     }
 
     function randomTarget() {
-      target.size = Math.floor(Math.random() * 20) + 24;
+      target.size = Math.floor(Math.random() * 40) + 45;
       target.x = Math.floor(Math.random() * (canvas.width - target.size));
       target.y = Math.floor(Math.random() * (canvas.height - target.size));
       const colors = ['#ff5c5c', '#5cff9d', '#ffd15c', '#c77dff'];
@@ -107,12 +140,10 @@
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Отрисовка картинки каждые 5 попаданий
       if (showHitEffect && hitImage.complete && hitImage.naturalWidth > 0) {
         ctx.drawImage(hitImage, 0, 0, canvas.width, canvas.height);
       }
 
-      // Отрисовка квадрата поверх фона
       ctx.fillStyle = target.color;
       ctx.fillRect(target.x, target.y, target.size, target.size);
     }
@@ -120,8 +151,10 @@
     canvas.addEventListener('mousedown', (e) => {
       if (!running) return;
       const rect = canvas.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const clickY = e.clientY - rect.top;
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const clickX = (e.clientX - rect.left) * scaleX;
+      const clickY = (e.clientY - rect.top) * scaleY;
 
       if (
         clickX >= target.x &&
@@ -133,7 +166,6 @@
         scoreEl.textContent = score;
         randomTarget();
 
-        // Срабатывает только при счёте 5, 10, 15, 20 и т.д.
         if (score % 5 === 0) {
           playMonsterSound();
           showHitEffect = true;
@@ -142,6 +174,8 @@
             showHitEffect = false;
             if (running) draw();
           }, 600);
+        } else {
+          playClickSound();
         }
 
         draw();
@@ -171,7 +205,7 @@
         ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#fff';
-        ctx.font = '24px Arial';
+        ctx.font = '44px Arial';
         ctx.textAlign = 'center';
         ctx.fillText(`Время вышло! Очков: ${score}`, canvas.width / 2, canvas.height / 2);
       }
