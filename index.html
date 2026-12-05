@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Лови квадраты</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #14171f;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .hud {
+      display: flex;
+      gap: 24px;
+      font-size: 20px;
+      margin-bottom: 12px;
+    }
+    canvas {
+      background: #1f2430;
+      border: 2px solid #3a4256;
+      border-radius: 8px;
+      cursor: crosshair;
+    }
+    button {
+      margin-top: 14px;
+      padding: 10px 20px;
+      font-size: 16px;
+      border: none;
+      border-radius: 6px;
+      background: #4f8cff;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #3b76e6;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>Очки: <span id="score">0</span></div>
+    <div>Время: <span id="time">20</span> с</div>
+  </div>
+  <canvas id="game" width="480" height="320"></canvas>
+  <button id="restart">Начать заново</button>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const timeEl = document.getElementById('time');
+    const restartBtn = document.getElementById('restart');
+
+    let score = 0;
+    let timeLeft = 20;
+    let running = true;
+    let target = { x: 200, y: 140, size: 36, color: '#ff5c5c' };
+
+    function randomTarget() {
+      target.size = Math.floor(Math.random() * 20) + 24;
+      target.x = Math.floor(Math.random() * (canvas.width - target.size));
+      target.y = Math.floor(Math.random() * (canvas.height - target.size));
+      const colors = ['#ff5c5c', '#5cff9d', '#ffd15c', '#c77dff'];
+      target.color = colors[Math.floor(Math.random() * colors.length)];
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = target.color;
+      ctx.fillRect(target.x, target.y, target.size, target.size);
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!running) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+
+      if (
+        clickX >= target.x &&
+        clickX <= target.x + target.size &&
+        clickY >= target.y &&
+        clickY <= target.y + target.size
+      ) {
+        score += 1;
+        scoreEl.textContent = score;
+        randomTarget();
+        draw();
+      }
+    });
+
+    function resetGame() {
+      score = 0;
+      timeLeft = 20;
+      running = true;
+      scoreEl.textContent = score;
+      timeEl.textContent = timeLeft;
+      randomTarget();
+      draw();
+    }
+
+    restartBtn.addEventListener('click', resetGame);
+
+    setInterval(() => {
+      if (!running) return;
+      timeLeft -= 1;
+      timeEl.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        running = false;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = '24px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Время вышло! Очков: ${score}`, canvas.width / 2, canvas.height / 2);
+      }
+    }, 1000);
+
+    draw();
+  </script>
+</body>
+</html>
