@@ -24,6 +24,9 @@
       font-weight: bold;
       margin-bottom: 16px;
     }
+    .record {
+      color: #ffd15c;
+    }
     canvas {
       width: 1000px;
       max-width: 92vw;
@@ -51,6 +54,7 @@
 <body>
   <div class="hud">
     <div>Очки: <span id="score">0</span></div>
+    <div class="record">Рекорд: <span id="best">0</span></div>
     <div>Время: <span id="time">20</span> с</div>
   </div>
   <canvas id="game" width="1000" height="620"></canvas>
@@ -60,6 +64,7 @@
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
     const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
     const timeEl = document.getElementById('time');
     const restartBtn = document.getElementById('restart');
 
@@ -68,10 +73,14 @@
     hitImage.src = 'monster.png';
 
     let score = 0;
+    let bestScore = Number(localStorage.getItem('catchSquaresBest')) || 0;
+    bestEl.textContent = bestScore;
+
     let timeLeft = 20;
     let running = true;
     let showHitEffect = false;
     let hitTimer = null;
+    let particles = [];
     let target = { x: 470, y: 280, size: 64, color: '#ff5c5c' };
 
     let audioCtx = null;
@@ -85,7 +94,7 @@
       return audioCtx;
     }
 
-    // Приятный мягкий звук при каждом обычном клике по кубику
+    // Приятный звук при попадании по кубику
     function playClickSound() {
       const ctxAudio = getAudioCtx();
       const now = ctxAudio.currentTime;
@@ -94,8 +103,8 @@
       const gain = ctxAudio.createGain();
 
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, now); // нота Ре5
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08); // плавный переход в Ля5
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
 
       gain.gain.setValueAtTime(0.18, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
@@ -105,6 +114,28 @@
 
       osc.start(now);
       osc.stop(now + 0.14);
+    }
+
+    // Мягкий глухой звук промаха мимо кубика
+    function playMissSound() {
+      const ctxAudio = getAudioCtx();
+      const now = ctxAudio.currentTime;
+
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.09);
+
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.09);
     }
 
     // Звук на каждое 5-е попадание
@@ -129,6 +160,27 @@
       osc.stop(now + 0.5);
     }
 
+    // Создание разлетающихся частиц при попадании
+    function spawnParticles(x, y, size, color) {
+      const centerX = x + size / 2;
+      const centerY = y + size / 2;
+      const count = 18;
+
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const speed = 2.5 + Math.random() * 4.5;
+        particles.push({
+          x: centerX,
+          y: centerY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 4 + Math.random() * 6,
+          color: color,
+          alpha: 1
+        });
+      }
+    }
+
     function randomTarget() {
       target.size = Math.floor(Math.random() * 40) + 45;
       target.x = Math.floor(Math.random() * (canvas.width - target.size));
@@ -137,15 +189,49 @@
       target.color = colors[Math.floor(Math.random() * colors.length)];
     }
 
-    function draw() {
+    function updateAndDraw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       if (showHitEffect && hitImage.complete && hitImage.naturalWidth > 0) {
         ctx.drawImage(hitImage, 0, 0, canvas.width, canvas.height);
       }
 
-      ctx.fillStyle = target.color;
-      ctx.fillRect(target.x, target.y, target.size, target.size);
+      if (running) {
+        ctx.fillStyle = target.color;
+        ctx.fillRect(target.x, target.y, target.size, target.size);
+      }
+
+      // Обновление и отрисовка частиц
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.95;
+        p.vy *= 0.95;
+        p.alpha -= 0.03;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+
+      if (!running) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = '44px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Время вышло! Очков: ${score}`, canvas.width / 2, canvas.height / 2);
+      }
+
+      requestAnimationFrame(updateAndDraw);
     }
 
     canvas.addEventListener('mousedown', (e) => {
@@ -162,8 +248,18 @@
         clickY >= target.y &&
         clickY <= target.y + target.size
       ) {
+        // Спавним частицы цвета сбитого кубика до смены позиции
+        spawnParticles(target.x, target.y, target.size, target.color);
+
         score += 1;
         scoreEl.textContent = score;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestEl.textContent = bestScore;
+          localStorage.setItem('catchSquaresBest', bestScore);
+        }
+
         randomTarget();
 
         if (score % 5 === 0) {
@@ -172,13 +268,12 @@
           clearTimeout(hitTimer);
           hitTimer = setTimeout(() => {
             showHitEffect = false;
-            if (running) draw();
           }, 600);
         } else {
           playClickSound();
         }
-
-        draw();
+      } else {
+        playMissSound();
       }
     });
 
@@ -187,11 +282,11 @@
       timeLeft = 20;
       running = true;
       showHitEffect = false;
+      particles = [];
       clearTimeout(hitTimer);
       scoreEl.textContent = score;
       timeEl.textContent = timeLeft;
       randomTarget();
-      draw();
     }
 
     restartBtn.addEventListener('click', resetGame);
@@ -202,16 +297,10 @@
       timeEl.textContent = timeLeft;
       if (timeLeft <= 0) {
         running = false;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#fff';
-        ctx.font = '44px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText(`Время вышло! Очков: ${score}`, canvas.width / 2, canvas.height / 2);
       }
     }, 1000);
 
-    draw();
+    requestAnimationFrame(updateAndDraw);
   </script>
 </body>
 </html>
