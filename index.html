@@ -57,10 +57,44 @@
     const timeEl = document.getElementById('time');
     const restartBtn = document.getElementById('restart');
 
+    // Укажите здесь точное имя вашего файла с картинкой
+    const hitImage = new Image();
+    hitImage.src = 'monster.png';
+
     let score = 0;
     let timeLeft = 20;
     let running = true;
+    let showHitEffect = false;
+    let hitTimer = null;
     let target = { x: 200, y: 140, size: 36, color: '#ff5c5c' };
+
+    // Встроенный генератор звука через Web Audio API
+    let audioCtx = null;
+    function playMonsterSound() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      // Низкий пилообразный звук, падающий по частоте (эффект рыка/сигнала)
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.5);
+
+      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.5);
+    }
 
     function randomTarget() {
       target.size = Math.floor(Math.random() * 20) + 24;
@@ -72,6 +106,13 @@
 
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Отрисовка картинки каждые 5 попаданий
+      if (showHitEffect && hitImage.complete && hitImage.naturalWidth > 0) {
+        ctx.drawImage(hitImage, 0, 0, canvas.width, canvas.height);
+      }
+
+      // Отрисовка квадрата поверх фона
       ctx.fillStyle = target.color;
       ctx.fillRect(target.x, target.y, target.size, target.size);
     }
@@ -91,6 +132,18 @@
         score += 1;
         scoreEl.textContent = score;
         randomTarget();
+
+        // Срабатывает только при счёте 5, 10, 15, 20 и т.д.
+        if (score % 5 === 0) {
+          playMonsterSound();
+          showHitEffect = true;
+          clearTimeout(hitTimer);
+          hitTimer = setTimeout(() => {
+            showHitEffect = false;
+            if (running) draw();
+          }, 600);
+        }
+
         draw();
       }
     });
@@ -99,6 +152,8 @@
       score = 0;
       timeLeft = 20;
       running = true;
+      showHitEffect = false;
+      clearTimeout(hitTimer);
       scoreEl.textContent = score;
       timeEl.textContent = timeLeft;
       randomTarget();
